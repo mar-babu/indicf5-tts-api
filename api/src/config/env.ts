@@ -74,8 +74,17 @@ function requireNodeEnv(): Config['NODE_ENV'] {
 // ---------------------------------------------------------------------------
 
 function parseEnv(): Config {
+  const nodeEnv = requireNodeEnv();
+  const adminSecret = requireString('ADMIN_SECRET');
+
+  if (nodeEnv === 'production' && adminSecret === 'change-me-in-production') {
+    throw new Error(
+      '[env] ADMIN_SECRET cannot be the default value ("change-me-in-production") in production mode.',
+    );
+  }
+
   return {
-    NODE_ENV: requireNodeEnv(),
+    NODE_ENV: nodeEnv,
     PORT: requireInt('PORT'),
 
     MONGO_URI: requireString('MONGO_URI'),
@@ -85,7 +94,7 @@ function parseEnv(): Config {
     AUDIO_STORAGE_PATH: requireString('AUDIO_STORAGE_PATH'),
     AUDIO_TTL_HOURS: requireInt('AUDIO_TTL_HOURS'),
 
-    ADMIN_SECRET: requireString('ADMIN_SECRET'),
+    ADMIN_SECRET: adminSecret,
 
     WORKER_CONCURRENCY: requireInt('WORKER_CONCURRENCY'),
 

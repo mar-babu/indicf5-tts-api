@@ -9,6 +9,7 @@ import { connectDB, disconnectDB } from './config/db';
 import { redis } from './config/redis';
 import { logger } from './utils/logger';
 import { createApp } from './app';
+import { ttsWorker } from './workers/ttsWorker';
 
 // ---------------------------------------------------------------------------
 // Bootstrap
@@ -29,6 +30,7 @@ async function bootstrap(): Promise<void> {
     logger.info(`API server listening on port ${env.PORT}`, {
       env: env.NODE_ENV,
       port: env.PORT,
+      workerConcurrency: env.WORKER_CONCURRENCY,
     });
   });
 
@@ -42,6 +44,10 @@ async function bootstrap(): Promise<void> {
     server.close(() => {
       logger.info('HTTP server closed');
     });
+
+    // Stop BullMQ worker from picking up new jobs
+    await ttsWorker.close();
+    logger.info('Worker closed');
 
     await redis.quit();
     logger.info('Redis connection closed');

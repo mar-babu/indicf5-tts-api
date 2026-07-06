@@ -8,6 +8,7 @@
 import express, { Application, Request, Response } from 'express';
 import { apiRouter } from './routes';
 import { errorHandler } from './middleware/errorHandler';
+import { env } from './config/env';
 
 export function createApp(): Application {
   const app = express();
@@ -17,6 +18,25 @@ export function createApp(): Application {
   // ---------------------------------------------------------------------------
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: false }));
+
+  // ---------------------------------------------------------------------------
+  // CORS configuration — allow all in development
+  // ---------------------------------------------------------------------------
+  if (env.NODE_ENV === 'development') {
+    app.use((req, res, next) => {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+      res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Content-Type, Authorization, x-api-key, x-admin-key',
+      );
+      if (req.method === 'OPTIONS') {
+        res.sendStatus(200);
+        return;
+      }
+      next();
+    });
+  }
 
   // ---------------------------------------------------------------------------
   // API routes
