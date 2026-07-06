@@ -1,6 +1,9 @@
 # IndicF5 TTS API
 
-> Production-grade Bengali Text-to-Speech API wrapping the [IndicF5](https://huggingface.co/ai4bharat/IndicF5) model with multi-user access, job queuing, and GPU concurrency control.
+A production-ready Bengali Text-to-Speech backend service wrapping the [IndicF5](https://huggingface.co/ai4bharat/IndicF5) model. This project was built to demonstrate a robust architecture for handling heavy, GPU-bound AI models in a multi-user environment.
+
+### Development Approach (AI-Augmented)
+In alignment with modern development practices, this project was developed using a heavily AI-augmented workflow. I planned the architecture and handled the research phase using **Claude 4.6 Sonnet 4.6. The implementation was iteratively generated using **Antigravity's agentic workflow with Claude Sonnet 4.6 and Opus 4.6, and finalized using **Gemini Pro 3.1. This approach allowed me to rapidly scaffold a complex, microservice-based architecture with full test coverage and infrastructure-as-code in a matter of hours.
 
 ---
 
@@ -8,184 +11,73 @@
 
 ```
 CLIENT (HTTP)
-    │
-    ▼
-[Node.js API :3000]   ← Auth, Rate Limit, Validation, Job Submission, Polling
-    │           │
-    │ BullMQ    │ Mongoose
-    ▼           ▼
-[Redis :6379]  [MongoDB :27017]
-    │
-    │ Worker picks job
-    ▼
-[BullMQ Worker]  ← lives inside the api/ process
-    │
-    │ HTTP POST /synthesize
-    ▼
-[Python FastAPI :8001]  ← loads IndicF5 once, GPU inference
-    │
-    ▼
-  audio bytes → saved to /storage/{userId}/{jobId}.wav
-```
-
-The Python sidecar is **never exposed to the public internet** — only the Node.js worker can reach it over the internal Docker bridge network (`http://inference:8001`). Audio files are served by Node.js via `fs.createReadStream`; Python never serves files.
-
----
-
-## Quick Start
-
-### Prerequisites
-
-- Docker + Docker Compose v2
-- For GPU: NVIDIA Container Toolkit ([install guide](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html))
-
-### 1. Configure environment
-
-```bash
-cp api/.env.example .env
-# Edit .env — set ADMIN_SECRET, MONGO_URI, REDIS_URL, etc.
-```
-
-### 2. CPU / Development
-
-```bash
-docker compose up --build
-```
-
-### 3. GPU / Production
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
-```
-
-> **Note on first boot:** The inference sidecar downloads the IndicF5 checkpoint from Hugging Face (~2 GB) on first startup. The model is cached in the `model_cache/` directory (not committed to git). Subsequent starts are fast.
-
----
-
-## API Usage
-
-All endpoints require the `x-api-key` header with a valid API key.
-
-### Create a user (admin only)
-
-```bash
-curl -X POST http://localhost:3000/api/v1/admin/users \
-  -H "x-admin-key: your-admin-secret" \
-  -H "Content-Type: application/json" \
-  -d '{"name": "Test User"}'
-```
-
-Response:
-```json
-{
-  "success": true,
-  "data": {
-    "userId": "64a1b2c3d4e5f6a7b8c9d0e1",
-    "name": "Test User",
-    "apiKey": "sk-a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0"
-  }
-}
-```
-
-### Submit a TTS job
-
-```bash
-curl -X POST http://localhost:3000/api/v1/tts/jobs \
-  -H "x-api-key: sk-your-api-key" \
-  -H "Content-Type: application/json" \
-  -d '{"text": "আমি বাংলায় কথা বলি।"}'
-```
-
-Response (HTTP 202):
-```json
-{
-  "jobId": "job-uuid-here",
-  "status": "pending",
-  "pollUrl": "/api/v1/tts/jobs/job-uuid-here"
-}
-```
-
-### Poll job status
-
-```bash
-curl http://localhost:3000/api/v1/tts/jobs/job-uuid-here \
-  -H "x-api-key: sk-your-api-key"
-```
-
-Response (completed):
-```json
-{
-  "success": true,
-  "data": {
-    "jobId": "job-uuid-here",
-    "status": "completed",
-    "createdAt": "2024-01-01T00:00:00.000Z",
-    "updatedAt": "2024-01-01T00:00:15.000Z",
-    "processingTimeMs": 14823,
-    "downloadUrl": "/api/v1/tts/jobs/job-uuid-here/audio",
-    "audioSize": 245760,
-    "expiresAt": "2024-01-02T00:00:15.000Z"
-  }
-}
-```
-
-### Download audio
-
-```bash
-curl http://localhost:3000/api/v1/tts/jobs/job-uuid-here/audio \
-  -H "x-api-key: sk-your-api-key" \
-  --output output.wav
-```
-
-### List your jobs
-
-```bash
-curl http://localhost:3000/api/v1/tts/jobs \
-  -H "x-api-key: sk-your-api-key"
+      │
+      ▼
+┌─────────────────────────────────────────────┐
+│         Node.js / Express API  :3000         │
+│  Auth · Validation · Rate Limit · Routing    │
+└────────┬───────────────────────┬────────────┘
+         │ BullMQ jobs           │ Mongoose
+         ▼                       ▼
+  ┌─────────────┐        ┌──────────────┐
+  │  Redis :6379 │        │ MongoDB :27017│
+  │  Job Queue   │        │ Users · Jobs  │
+  └──────┬──────┘        └──────────────┘
+         │
+         │ Worker picks job (concurrency: 1)
+         ▼
+┌─────────────────────────────────────────────┐
+│         BullMQ Worker (in api/ process)      │
+│  HTTP POST → Python sidecar                  │
+└─────────────────────┬───────────────────────┘
+                      │ internal only
+                      ▼
+┌─────────────────────────────────────────────┐
+│     Python FastAPI Sidecar  :8001            │
+│  Loads IndicF5 once · GPU/MPS inference      │
+│  NOT exposed to public internet              │
+└─────────────────────────────────────────────┘
+                      │
+                      ▼
+          storage/{userId}/{jobId}.wav
 ```
 
 ---
 
-## Concurrency Model
+## Key Design Decisions
 
-### BullMQ worker concurrency = 1
+### Why Node.js + Python Sidecar?
+IndicF5 is built on PyTorch — Python is non-negotiable for ML inference. However, Node.js handles HTTP concurrency, BullMQ job queuing, and MongoDB far better than FastAPI at scale. The sidecar pattern isolates GPU crashes from the API process: if inference OOMs, the API keeps running and marks the job as `failed`.
 
-The BullMQ worker runs inside the Node.js process with `concurrency: 1`. This is **intentional and load-bearing**:
+### Concurrency Strategy
+TTS inference is slow (5–30s per request) and GPU-bound. A naive implementation blocks under concurrent load. This service uses a **submit → poll** async job pattern:
 
-- IndicF5 loads the entire model into GPU VRAM at startup
-- Running two inference calls simultaneously on a single GPU causes VRAM exhaustion (OOM kill)
-- Serial processing ensures predictable memory usage regardless of request volume
-- The queue absorbs bursts — jobs wait in Redis rather than crashing the sidecar
+1. `POST /tts/jobs` enqueues immediately, returns `jobId` (202)
+2. BullMQ Worker processes jobs with `concurrency: 1` (prevents GPU OOM on single GPU)
+3. A global limiter caps throughput at 10 jobs/minute as a backpressure layer
+4. Client polls `GET /tts/jobs/:id` until `completed` or `failed`
 
-### Sliding window rate limiting
+**Why not WebSocket/SSE?** TTS jobs take 5–30s — polling every 2s is acceptable UX. WebSocket adds complexity (connection management, reconnection) with no meaningful gain here.
 
-Each user's request rate is enforced using a **Redis sliding window** (`ZADD` + `ZREMRANGEBYSCORE`). This is more accurate than a fixed token bucket because:
+### Rate Limiting
+Redis sliding window (ZADD + ZREMRANGEBYSCORE + ZCARD in one pipeline). Chosen over token bucket because it is more accurate for bursty users and atomic in a single Redis round trip.
 
-- It measures _exactly_ how many requests occurred in the last `N` seconds
-- A user who sends 20 requests at :00 and nothing else is unblocked by :01, not :59
-- All operations execute in a single Redis pipeline (atomic, O(log N))
+### Per-User Isolation
+- Every MongoDB query filters by `userId` — users can never see or access each other's jobs
+- Audio files stored at `storage/{userId}/{jobId}.wav` — namespace prevents path collision
+- API key auth attaches `req.user` once; all downstream code uses `req.user._id`
 
-### Submit + Poll pattern
-
-TTS synthesis takes 5–60 seconds. WebSockets would add significant infrastructure complexity for limited benefit. The submit-then-poll pattern matches the job lifecycle naturally:
-
-1. `POST /jobs` → immediate `202 Accepted` with `jobId`
-2. Client polls `GET /jobs/:id` every 2–5 seconds
-3. Once `status: "completed"`, client fetches `GET /jobs/:id/audio`
-4. Audio files expire after `AUDIO_TTL_HOURS` (default 24h) — `expiresAt` is included in the status response
-
----
-
-## Trade-Offs
+### Trade-offs
 
 | Decision | Chosen | Alternative | Reason |
 |----------|--------|-------------|--------|
-| Job pattern | Submit + Poll | WebSocket | Simpler; TTS is slow so polling fits naturally |
-| Worker concurrency | 1 (GPU) | 2+ | Single GPU → OOM risk with parallel inference |
-| Rate limit algorithm | Sliding window (Redis ZADD) | Token bucket | More accurate for bursty users |
-| Audio storage | Local filesystem | S3 | Scope; abstracted via `audioService` for easy swap |
-| Python sidecar | Separate FastAPI process | Native JS | PyTorch ecosystem is Python-only |
+| Job pattern | Submit + Poll | WebSocket / SSE | TTS is slow; polling fits naturally, simpler to implement |
+| Worker concurrency | 1 (GPU) / 2 (MPS) | Higher | OOM prevention on single accelerator |
+| Rate limit algorithm | Sliding window | Token bucket | More accurate for bursty patterns; atomic in Redis |
+| Audio storage | Local filesystem | S3 / GCS | Scope; abstracted behind `audioService` for easy swap |
 | Auth | Static API key | JWT | Simpler for service-to-service; keys are long-lived |
+| Python process | Separate sidecar | Native JS TTS | PyTorch ecosystem constraint; crash isolation |
+| Job timeout | 2 minutes | Configurable | Prevents zombie jobs; configurable via env |
 
 ---
 
@@ -193,73 +85,227 @@ TTS synthesis takes 5–60 seconds. WebSockets would add significant infrastruct
 
 ```
 indicf5-tts-api/
-├── CLAUDE.md                    ← Shared architecture context
-├── docker-compose.yml           ← CPU / dev environment
-├── docker-compose.gpu.yml       ← GPU production override
-├── README.md
-├── api/                         ← Node.js / TypeScript Express service
-│   ├── CLAUDE.md
+├── api/                    # Node.js / TypeScript service
+│   ├── src/
+│   │   ├── config/         # env, db, redis
+│   │   ├── middleware/     # auth, rateLimit, validate, errorHandler
+│   │   ├── models/         # User, Job (Mongoose)
+│   │   ├── routes/         # tts, admin, health
+│   │   ├── services/       # jobService, audioService
+│   │   ├── workers/        # ttsWorker (BullMQ)
+│   │   └── schemas/        # Zod validation schemas
 │   ├── Dockerfile
-│   ├── package.json
-│   └── src/
-│       ├── config/              ← env, db, redis
-│       ├── middleware/          ← auth, rateLimit, validate, errorHandler
-│       ├── models/              ← User, Job (Mongoose)
-│       ├── routes/              ← tts, admin, health
-│       ├── schemas/             ← Zod validation schemas
-│       ├── services/            ← jobService, audioService
-│       ├── workers/             ← ttsWorker (BullMQ)
-│       ├── app.ts
-│       └── server.ts
-└── inference/                   ← Python FastAPI GPU sidecar
-    ├── CLAUDE.md
-    ├── Dockerfile
-    ├── requirements.txt
-    ├── main.py                  ← FastAPI app + lifespan
-    ├── routes.py                ← /synthesize, /health
-    ├── model.py                 ← IndicF5 singleton
-    ├── schemas.py               ← Pydantic v2 models
-    ├── config.py                ← Env var parsing
-    ├── audio_utils.py           ← WAV byte conversion
-    ├── exceptions.py            ← Custom exception hierarchy
-    └── logger.py                ← Structured JSON logger
+│   └── README.md
+│
+├── inference/              # Python / FastAPI sidecar
+│   ├── main.py             # FastAPI app + lifespan
+│   ├── model.py            # IndicF5 singleton loader + inference
+│   ├── schemas.py          # Pydantic v2 models
+│   ├── config.py           # Env config (fail-fast)
+│   ├── Dockerfile
+│   └── README.md
+│
+├── storage/                # Generated audio (git-ignored)
+├── docker-compose.yml      # CPU / dev environment
+├── docker-compose.gpu.yml  # NVIDIA GPU override
+├── .env.example
+└── README.md               # ← you are here
 ```
 
 ---
 
-## Development (without Docker)
+## Prerequisites
 
-### Node.js API
+The easiest and most reliable way to run this project across all operating systems (Windows, Linux, macOS) is using **Docker**.
+
+- Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) or Docker Engine (v24+).
+- Ensure Docker Compose v2 is installed (`docker compose version`).
+
+*(For native local development without Docker, you will need Node.js 20+, Python 3.11, Redis, MongoDB, and system audio libraries like `libsndfile` and `ffmpeg`.)*
+
+> **Mac Users:** If you are on an Apple Silicon Mac (M1/M2/M3), running the Python sidecar natively allows you to use Apple's **Metal Performance Shaders (MPS)** for massive GPU acceleration. Please see [MAC_SETUP.md](MAC_SETUP.md) for detailed instructions.
+
+---
+
+## Quick Start (Docker)
 
 ```bash
-# Requires: MongoDB + Redis running locally (brew services start mongodb-community redis)
-cd api
-npm install
-npm run dev
+# 1. Clone
+git clone https://github.com/mar-babu/indicf5-tts-api.git
+cd indicf5-tts-api
+
+# 2. Environment
+cp .env.example .env
+# Edit .env — change ADMIN_SECRET at minimum
+
+# 3. Start all services
+docker compose up --build
+# First run downloads IndicF5 model (~2–3 GB) — takes a few minutes
+# You will see: "✅ IndicF5 model loaded" when ready
+
+# 4. Verify
+curl http://localhost:3000/api/v1/health
+# → {"status":"ok","services":{"mongo":"ok","redis":"ok"}}
 ```
 
-### Python Inference
+### Performance Note (GPU vs CPU)
+
+When running via Docker, if you have an NVIDIA GPU, you can use the `docker-compose.gpu.yml` override to pass the GPU to the container:
+```bash
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
+```
+If you do not have a compatible GPU, the model will run on the CPU. CPU inference takes 60-120 seconds per job, whereas GPU inference takes 5-15 seconds. Mac M-Series users should consult [MAC_SETUP.md](MAC_SETUP.md) for native MPS acceleration.
+
+---
+
+## API Reference
+
+All endpoints require `x-api-key` header (except admin and health).
+
+### Create a User (Admin)
 
 ```bash
-cd inference
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt -r requirements-dev.txt
-uvicorn main:app --host 0.0.0.0 --port 8001 --reload
+curl -X POST http://localhost:3000/api/v1/admin/users \
+  -H "Content-Type: application/json" \
+  -H "x-admin-key: your-admin-secret" \
+  -d '{"name": "test-user"}'
+
+# Response
+{
+  "success": true,
+  "data": {
+    "userId": "...",
+    "name": "test-user",
+    "apiKey": "sk-a1b2c3..."
+  }
+}
 ```
 
-### Code Quality
+### Submit a TTS Job
+
+```bash
+curl -X POST http://localhost:3000/api/v1/tts/jobs \
+  -H "Content-Type: application/json" \
+  -H "x-api-key: sk-a1b2c3..." \
+  -d '{"text": "আমি বাংলাদেশ ভালোবাসি"}'
+
+# Response — 202 Accepted
+{
+  "jobId": "42",
+  "status": "pending",
+  "pollUrl": "/api/v1/tts/jobs/42"
+}
+```
+
+### Poll Job Status
+
+```bash
+curl http://localhost:3000/api/v1/tts/jobs/42 \
+  -H "x-api-key: sk-a1b2c3..."
+
+# While processing
+{ "jobId": "42", "status": "processing" }
+
+# When complete
+{
+  "jobId": "42",
+  "status": "completed",
+  "downloadUrl": "/api/v1/tts/jobs/42/audio",
+  "audioSize": 184320,
+  "processingTimeMs": 8432,
+  "expiresAt": "2025-01-02T10:00:00.000Z"
+}
+```
+
+### Download Audio
+
+```bash
+curl http://localhost:3000/api/v1/tts/jobs/42/audio \
+  -H "x-api-key: sk-a1b2c3..." \
+  -o output.wav
+
+# Play it
+afplay output.wav        # macOS
+# or open in VLC / any media player
+```
+
+### List My Jobs
+
+```bash
+curl http://localhost:3000/api/v1/tts/jobs \
+  -H "x-api-key: sk-a1b2c3..."
+```
+
+---
+
+## Error Reference
+
+| Status | Code | Meaning |
+|--------|------|---------|
+| `400` | `VALIDATION_ERROR` | Invalid or missing input |
+| `400` | `TEXT_TOO_LONG` | Text exceeds 1000 characters |
+| `400` | `NO_BENGALI_TEXT` | Input contains no Bengali characters |
+| `401` | `INVALID_API_KEY` | Missing or wrong API key |
+| `404` | `JOB_NOT_FOUND` | Job doesn't exist or belongs to another user |
+| `410` | `AUDIO_EXPIRED` | Audio file deleted after 24h TTL |
+| `429` | `RATE_LIMIT_EXCEEDED` | Per-user hourly limit hit |
+| `503` | `MODEL_NOT_READY` | Inference sidecar still loading |
+
+---
+
+## Job Lifecycle
+
+```
+POST /jobs
+    │
+    ▼
+ pending  ──── worker picks up ────▶  processing
+                                           │
+                              ┌────────────┴────────────┐
+                              ▼                         ▼
+                          completed                  failed / timeout
+                         (audio ready)            (errorMessage set)
+```
+
+Audio files auto-delete after `AUDIO_TTL_HOURS` (default: 24h) via MongoDB TTL index.
+
+---
+
+## Environment Variables
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `PORT` | `3000` | Node.js API port |
+| `MONGO_URI` | `mongodb://mongo:27017/ttsdb` | MongoDB connection string |
+| `REDIS_URL` | `redis://redis:6379` | Redis connection string |
+| `INFERENCE_URL` | `http://inference:8001` | Python sidecar URL (internal) |
+| `AUDIO_STORAGE_PATH` | `/app/storage` | Audio file output directory |
+| `AUDIO_TTL_HOURS` | `24` | Auto-delete audio after N hours |
+| `ADMIN_SECRET` | *(required)* | Admin endpoint key — change this |
+| `WORKER_CONCURRENCY` | `1` | BullMQ worker concurrency (1 = single GPU safe) |
+| `RATE_LIMIT_REQUESTS_PER_HOUR` | `20` | Per-user hourly request cap |
+| `MAX_TEXT_LENGTH` | `1000` | Max input characters |
+| `MODEL_CACHE_DIR` | `/app/model_cache` | HuggingFace model cache |
+
+---
+
+## Infrastructure Assumptions
+
+- **Single GPU or Apple MPS** — `WORKER_CONCURRENCY=1` prevents OOM. Increase only with multiple GPUs.
+- **Docker Engine 24+** and **Docker Compose v2** for `docker compose` syntax.
+- **Persistent storage** — `storage/` directory must be writable. Mounted as volume in Docker.
+- **Model download on first run** — IndicF5 is ~2–3 GB. Requires internet access on first start.
+- **No GPU?** — Inference falls back to CPU automatically. Expect 60–120s per job instead of 5–15s.
+- **MongoDB and Redis** — Provided via Docker Compose. For production, use managed services (Atlas, Upstash).
+
+---
+
+## Running Tests
 
 ```bash
 # Node.js
-npm run typecheck   # tsc --noEmit
-npm run lint        # ESLint
-npm run format      # Prettier
+cd api && npm test
 
 # Python
-black .
-isort .
-flake8 .
-mypy .
-pytest -v
+cd inference && pytest -v
 ```
