@@ -114,4 +114,8 @@ export interface HealthResponse {
   status: 'ok';
   uptime: number;
   timestamp: string;
+  services?: {
+    mongo: 'ok' | 'error';
+    redis: 'ok' | 'error';
+  };
 }

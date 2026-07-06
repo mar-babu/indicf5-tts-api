@@ -5,7 +5,9 @@
  *              belongs to server.ts so the app is testable with Supertest.
  */
 
-import express, { Application } from 'express';
+import express, { Application, Request, Response } from 'express';
+import { apiRouter } from './routes';
+import { errorHandler } from './middleware/errorHandler';
 
 export function createApp(): Application {
   const app = express();
@@ -17,23 +19,25 @@ export function createApp(): Application {
   app.use(express.urlencoded({ extended: false }));
 
   // ---------------------------------------------------------------------------
-  // Health check (available before auth — load balancers need unauthenticated access)
+  // API routes
   // ---------------------------------------------------------------------------
-  app.get('/api/v1/health', (_req, res) => {
-    res.json({
-      status: 'ok',
-      uptime: process.uptime(),
-      timestamp: new Date().toISOString(),
+  app.use('/api/v1', apiRouter);
+
+  // ---------------------------------------------------------------------------
+  // 404 catch-all — must be after all real routes
+  // ---------------------------------------------------------------------------
+  app.use((_req: Request, res: Response) => {
+    res.status(404).json({
+      success: false,
+      error: 'Route not found',
+      code: 'NOT_FOUND',
     });
   });
 
   // ---------------------------------------------------------------------------
-  // Routes — will be mounted here in later phases
+  // Global error handler — must be last (4-param signature)
   // ---------------------------------------------------------------------------
-
-  // ---------------------------------------------------------------------------
-  // Global error handler — will be added in middleware phase
-  // ---------------------------------------------------------------------------
+  app.use(errorHandler);
 
   return app;
 }

@@ -8,10 +8,30 @@
  */
 
 import crypto from 'crypto';
-import { JobModel, IJob } from '../models/Job';
+import { Types } from 'mongoose';
+import { JobModel } from '../models/Job';
 import { ttsQueue } from '../workers/ttsWorker';
 import { JobStatus, TTSJobData } from '../types';
 import { logger } from '../utils/logger';
+
+// ---------------------------------------------------------------------------
+// Lean document type — .lean() returns FlattenMaps<IJob> which is a plain object
+// without Mongoose Document methods. We define a minimal shape for callers.
+// ---------------------------------------------------------------------------
+
+export interface LeanJob {
+  jobId: string;
+  userId: Types.ObjectId;
+  status: string;
+  inputText: string;
+  audioPath?: string;
+  audioSize?: number;
+  errorMessage?: string;
+  processingTimeMs?: number;
+  createdAt: Date;
+  updatedAt: Date;
+  expiresAt?: Date;
+}
 
 // ---------------------------------------------------------------------------
 // Submit
@@ -35,7 +55,7 @@ export async function submitTTSJob(userId: string, text: string): Promise<string
   // 2. Enqueue into BullMQ — if this fails, mark the MongoDB doc as failed
   try {
     const jobData: TTSJobData = { jobId, userId, text };
-    await ttsQueue.add('synthesize', jobData, { jobId });
+    await ttsQueue.add('synthesize' as string, jobData, { jobId });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Queue unavailable';
     logger.error('Failed to enqueue TTS job', { jobId, error: message });
@@ -64,9 +84,9 @@ export async function submitTTSJob(userId: string, text: string): Promise<string
 export async function findJobForUser(
   jobId: string,
   userId: string,
-): Promise<IJob | null> {
+): Promise<LeanJob | null> {
   if (!jobId || !userId) return null;
-  return JobModel.findOne({ jobId, userId }).lean();
+  return JobModel.findOne({ jobId, userId }).lean() as Promise<LeanJob | null>;
 }
 
 // ---------------------------------------------------------------------------
@@ -81,10 +101,10 @@ export async function listJobsForUser(
   userId: string,
   limit = 20,
   offset = 0,
-): Promise<IJob[]> {
+): Promise<LeanJob[]> {
   return JobModel.find({ userId })
     .sort({ createdAt: -1 })
     .skip(offset)
     .limit(limit)
-    .lean();
+    .lean() as unknown as Promise<LeanJob[]>;
 }

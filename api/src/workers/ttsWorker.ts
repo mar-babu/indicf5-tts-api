@@ -9,28 +9,32 @@
  *              the Python sidecar holds a single GPU and cannot parallelise safely.
  */
 
-import { Queue, Worker, Job } from 'bullmq';
+import { Queue, Worker, Job, ConnectionOptions } from 'bullmq';
 import axios, { AxiosError } from 'axios';
 import fs from 'fs/promises';
 import path from 'path';
-import { redis } from '../config/redis';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
 import { JobModel } from '../models/Job';
 import { JobStatus, TTSJobData } from '../types';
+
+// BullMQ bundles its own ioredis internally — pass the URL string so there is
+// no cross-package type incompatibility under exactOptionalPropertyTypes.
+const bullConnection: ConnectionOptions = { url: env.REDIS_URL };
 
 // ---------------------------------------------------------------------------
 // Queue singleton — import this wherever you need to enqueue jobs
 // ---------------------------------------------------------------------------
 
 export const ttsQueue = new Queue<TTSJobData>('tts', {
-  connection: redis,
+  connection: bullConnection,
   defaultJobOptions: {
     attempts: 2,
     backoff: { type: 'exponential', delay: 5_000 },
     removeOnComplete: { count: 100 },
     removeOnFail: { count: 50 },
-    timeout: 120_000,
+    // Note: `timeout` was removed from defaultJobOptions in BullMQ 5.
+    // The 2-min hard limit is enforced via the axios timeout inside the processor.
   },
 });
 
@@ -151,7 +155,7 @@ function isTimeoutError(err: unknown): boolean {
 // ---------------------------------------------------------------------------
 
 export const ttsWorker = new Worker<TTSJobData>('tts', processTTSJob, {
-  connection: redis,
+  connection: bullConnection,
   concurrency: env.WORKER_CONCURRENCY,
   limiter: {
     max: 10,
