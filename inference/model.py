@@ -41,7 +41,7 @@ _model_lock: threading.Lock = threading.Lock()
 
 def load_model(cache_dir: str) -> None:
     """
-    Download the IndicF5 checkpoint and load it into GPU memory.
+    Download the IndicF5 checkpoint and load it into memory.
 
     Thread-safe: subsequent calls while the model is already loaded are
     no-ops (idempotent). The lock prevents double-initialisation if two
@@ -49,10 +49,10 @@ def load_model(cache_dir: str) -> None:
 
     Args:
         cache_dir: Local directory to store the downloaded model weights.
-                   Created automatically by snapshot_download if absent.
+                   Used by transformers as the cache directory.
 
     Raises:
-        Any exception raised by huggingface_hub or f5_tts is logged at
+        Any exception raised by transformers or IndicF5 is logged at
         CRITICAL level then re-raised — never silently swallowed.
     """
     global _model
@@ -63,29 +63,35 @@ def load_model(cache_dir: str) -> None:
             return
 
         try:
-            _download_checkpoint(cache_dir)
-            _model = _instantiate_model()
+            _model = _instantiate_model(cache_dir)
             logger.info("IndicF5 model loaded successfully.")
         except Exception as exc:
             logger.critical("Failed to load IndicF5 model: %s", exc)
             raise
 
 
-def _download_checkpoint(cache_dir: str) -> None:
-    """Download ai4bharat/IndicF5 weights via huggingface_hub."""
-    from huggingface_hub import snapshot_download  # type: ignore[import-untyped]
+def _instantiate_model(cache_dir: str) -> object:
+    """
+    Load IndicF5 using the official transformers AutoModel pattern.
 
-    logger.info("Downloading IndicF5 checkpoint to '%s' ...", cache_dir)
-    snapshot_download("ai4bharat/IndicF5", local_dir=cache_dir)
-    logger.info("Checkpoint download complete.")
+    Uses AutoModel.from_pretrained with trust_remote_code=True as per
+    the official ai4bharat/IndicF5 HuggingFace documentation.
+    """
+    from transformers import AutoModel  # type: ignore[import-untyped]
+    import transformers.utils.import_utils as import_utils
 
+    # Monkey-patch accelerate detection to prevent transformers from using
+    # meta tensors. ai4bharat/IndicF5's custom __init__ has hardcoded logic
+    # that crashes when init_empty_weights() is active.
+    import_utils.is_accelerate_available = lambda *args, **kwargs: False
 
-def _instantiate_model() -> object:
-    """Instantiate the F5TTS object. Returns object to keep _model untyped."""
-    from f5_tts.api import F5TTS  # type: ignore[import-untyped]
-
-    logger.info("Instantiating F5TTS model...")
-    return F5TTS(model_type="F5-TTS")
+    logger.info("Loading IndicF5 model from 'ai4bharat/IndicF5' ...")
+    model: object = AutoModel.from_pretrained(
+        "ai4bharat/IndicF5",
+        trust_remote_code=True,
+        cache_dir=cache_dir,
+    )
+    return model
 
 
 # ---------------------------------------------------------------------------
@@ -131,7 +137,7 @@ def synthesize_audio(
         ModelNotLoadedError:  If load_model() has not been called yet.
         InvalidInputError:    If text is empty after stripping whitespace.
         FileNotFoundError:    If ref_audio_path does not exist on disk.
-        InferenceError:       If the f5-tts model raises an unexpected error.
+        InferenceError:       If the model raises an unexpected error.
     """
     _assert_model_loaded()
     _assert_text_valid(text)
@@ -140,13 +146,14 @@ def synthesize_audio(
     clean_text = text.strip()
 
     try:
-        wav, sample_rate = _run_inference(clean_text, ref_audio_path, ref_text)
+        wav = _run_inference(clean_text, ref_audio_path, ref_text)
     except (ModelNotLoadedError, InvalidInputError, FileNotFoundError):
         raise
     except Exception as exc:
-        raise InferenceError(f"f5-tts inference failed: {exc}") from exc
+        raise InferenceError(f"IndicF5 inference failed: {exc}") from exc
 
-    return wav_array_to_bytes(wav, sample_rate)
+    # IndicF5 outputs at 24000 Hz sample rate
+    return wav_array_to_bytes(wav, 24000)
 
 
 # ---------------------------------------------------------------------------
@@ -176,22 +183,27 @@ def _run_inference(
     text: str,
     ref_audio_path: str,
     ref_text: str,
-) -> tuple[np.ndarray, int]:
+) -> np.ndarray:
     """
-    Call _model.infer() and return the (wav_array, sample_rate) tuple.
+    Call the IndicF5 model and return the wav array.
 
-    The return type of f5-tts .infer() is (wav, sr, _spectrogram) — we
-    discard the spectrogram. wav is cast to np.ndarray for audio_utils.
+    The official IndicF5 API uses the model as a callable:
+        audio = model(text, ref_audio_path=..., ref_text=...)
+    Returns a numpy array. If int16, we normalize to float32.
     """
     # _model is confirmed non-None by _assert_model_loaded() before this call
-    result: Any = _model  # narrowing for mypy — object is safe to call via Any
-    wav_raw: Any
-    sample_rate: int
-    wav_raw, sample_rate, _ = result.infer(  # type: ignore[union-attr]
-        ref_file=ref_audio_path,
+    model_fn: Any = _model
+    wav_raw: Any = model_fn(
+        text,
+        ref_audio_path=ref_audio_path,
         ref_text=ref_text,
-        gen_text=text,
-        seed=-1,
     )
+
     wav: np.ndarray = np.array(wav_raw, dtype=np.float32)
-    return wav, sample_rate
+
+    # Normalize int16 range to float32 [-1, 1] if needed
+    if wav_raw.dtype == np.int16:
+        wav = wav / 32768.0
+
+    return wav
+

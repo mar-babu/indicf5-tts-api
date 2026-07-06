@@ -1,5 +1,3 @@
-version: "3.9"
-
 # GPU override — run alongside docker-compose.yml:
 #
 #   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up
