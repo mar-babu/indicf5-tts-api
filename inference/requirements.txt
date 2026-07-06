@@ -1,0 +1,28 @@
+# Web framework
+fastapi>=0.111.0
+uvicorn[standard]>=0.30.0
+
+# Validation
+pydantic>=2.0.0
+
+# Environment configuration
+python-dotenv>=1.0.0
+
+# Audio I/O
+soundfile>=0.12.1
+numpy>=1.26.0
+
+# ML — GPU-optional; install torch with CUDA separately if on GPU host
+# See: https://pytorch.org/get-started/locally/
+torch>=2.2.0
+
+# Model hosting
+huggingface_hub>=0.23.0
+
+# HTTP client (used in tests + optional sidecar health-check utilities)
+httpx>=0.27.0
+
+# f5-tts — install from GitHub if not yet on PyPI at build time:
+#   pip install git+https://github.com/SWivid/F5-TTS.git
+# Uncomment the line below or install manually; PyPI availability may vary.
+# f5-tts>=0.3.0

@@ -1,0 +1,33 @@
+# Byte-compiled / optimised Python files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Model weights (downloaded at runtime, not committed)
+model_cache/
+
+# Environment secrets
+.env
+
+# Test output and coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Type checker cache
+.mypy_cache/
+
+# Distribution / packaging
+dist/
+build/
+*.egg-info/
+
+# OS noise
+.DS_Store
+Thumbs.db
