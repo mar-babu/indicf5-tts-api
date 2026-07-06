@@ -31,12 +31,7 @@ export const sendSuccess = <T>(res: Response, data: T, status = 200): void => {
  * Sends a structured error response. Called exclusively by the global error handler
  * so the envelope format is consistent across every error path.
  */
-export const sendError = (
-  res: Response,
-  message: string,
-  code: string,
-  status: number,
-): void => {
+export const sendError = (res: Response, message: string, code: string, status: number): void => {
   res.status(status).json({ success: false, error: message, code });
 };
 

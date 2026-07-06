@@ -22,7 +22,7 @@ import { logger } from '../utils/logger';
 export interface LeanJob {
   jobId: string;
   userId: Types.ObjectId;
-  status: string;
+  status: JobStatus;
   inputText: string;
   audioPath?: string;
   audioSize?: number;
@@ -55,7 +55,7 @@ export async function submitTTSJob(userId: string, text: string): Promise<string
   // 2. Enqueue into BullMQ — if this fails, mark the MongoDB doc as failed
   try {
     const jobData: TTSJobData = { jobId, userId, text };
-    await ttsQueue.add('synthesize' as string, jobData, { jobId });
+    await ttsQueue.add('synthesize', jobData, { jobId });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Queue unavailable';
     logger.error('Failed to enqueue TTS job', { jobId, error: message });
@@ -81,12 +81,9 @@ export async function submitTTSJob(userId: string, text: string): Promise<string
  * Returns null if the job doesn't exist or belongs to a different user.
  * Uses .lean() for read-only performance.
  */
-export async function findJobForUser(
-  jobId: string,
-  userId: string,
-): Promise<LeanJob | null> {
+export async function findJobForUser(jobId: string, userId: string): Promise<LeanJob | null> {
   if (!jobId || !userId) return null;
-  return JobModel.findOne({ jobId, userId }).lean() as Promise<LeanJob | null>;
+  return JobModel.findOne({ jobId, userId }).lean();
 }
 
 // ---------------------------------------------------------------------------
@@ -97,14 +94,6 @@ export async function findJobForUser(
  * Returns all jobs belonging to a user, newest first.
  * Paginates via limit/offset to avoid unbounded result sets.
  */
-export async function listJobsForUser(
-  userId: string,
-  limit = 20,
-  offset = 0,
-): Promise<LeanJob[]> {
-  return JobModel.find({ userId })
-    .sort({ createdAt: -1 })
-    .skip(offset)
-    .limit(limit)
-    .lean() as unknown as Promise<LeanJob[]>;
+export async function listJobsForUser(userId: string, limit = 20, offset = 0): Promise<LeanJob[]> {
+  return JobModel.find({ userId }).sort({ createdAt: -1 }).skip(offset).limit(limit).lean();
 }

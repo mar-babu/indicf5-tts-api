@@ -31,17 +31,18 @@ export function perUserRateLimit(requestsPerHour?: number) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const userId: string = req.user._id.toString();
-      const limit = requestsPerHour ?? req.user.rateLimit.requestsPerHour ?? env.RATE_LIMIT_REQUESTS_PER_HOUR;
+      const limit =
+        requestsPerHour ?? req.user.rateLimit.requestsPerHour ?? env.RATE_LIMIT_REQUESTS_PER_HOUR;
       const now = Date.now();
       const windowStart = now - WINDOW_MS;
       const key = `${KEY_PREFIX}${userId}`;
 
       // Atomic pipeline — single round trip
       const pipeline = redis.pipeline();
-      pipeline.zremrangebyscore(key, 0, windowStart);                 // Prune expired entries
+      pipeline.zremrangebyscore(key, 0, windowStart); // Prune expired entries
       pipeline.zadd(key, now, `${now}-${Math.random().toString(36)}`); // Add current request
-      pipeline.zcard(key);                                             // Count requests in window
-      pipeline.expire(key, 3600);                                      // TTL = 1 hour (safety net)
+      pipeline.zcard(key); // Count requests in window
+      pipeline.expire(key, 3600); // TTL = 1 hour (safety net)
       const results = await pipeline.exec();
 
       // pipeline.exec() returns an array of [error, result] tuples.

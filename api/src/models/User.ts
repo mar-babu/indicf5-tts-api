@@ -6,7 +6,7 @@
  *              hashed in a future iteration; plain for this phase per project scope.
  */
 
-import { Document, Model, Schema, model } from 'mongoose';
+import { Document, Model, Schema, Types, model } from 'mongoose';
 import crypto from 'crypto';
 
 // ---------------------------------------------------------------------------
@@ -14,6 +14,7 @@ import crypto from 'crypto';
 // ---------------------------------------------------------------------------
 
 export interface IUser extends Document {
+  _id: Types.ObjectId;
   name: string;
   apiKey: string;
   rateLimit: {

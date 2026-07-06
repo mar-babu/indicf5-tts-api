@@ -143,11 +143,7 @@ router.get(
 
     // 410 Gone — job completed but file has been cleaned up by TTL
     if (!audioExists(job.audioPath)) {
-      throw new AppError(
-        'Audio file has expired and been deleted',
-        410,
-        'AUDIO_EXPIRED',
-      );
+      throw new AppError('Audio file has expired and been deleted', 410, 'AUDIO_EXPIRED');
     }
 
     streamAudio(job.audioPath, res);
@@ -165,7 +161,8 @@ function parseIntParam(
   max = Number.MAX_SAFE_INTEGER,
 ): number {
   if (raw === undefined || raw === null) return defaultVal;
-  const parsed = parseInt(String(raw), 10);
+  const str = typeof raw === 'string' || typeof raw === 'number' ? String(raw) : '';
+  const parsed = parseInt(str, 10);
   if (Number.isNaN(parsed)) return defaultVal;
   return Math.min(Math.max(parsed, min), max);
 }

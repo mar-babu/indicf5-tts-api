@@ -8,7 +8,7 @@
  */
 
 import { NextFunction, Request, Response } from 'express';
-import { ZodSchema, ZodError } from 'zod';
+import { ZodSchema } from 'zod';
 
 /**
  * Returns Express middleware that validates req.body against the given Zod schema.

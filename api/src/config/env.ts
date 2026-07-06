@@ -64,9 +64,7 @@ function requireNodeEnv(): Config['NODE_ENV'] {
   const raw = requireString('NODE_ENV');
   const allowed: Config['NODE_ENV'][] = ['development', 'production', 'test'];
   if (!allowed.includes(raw as Config['NODE_ENV'])) {
-    throw new Error(
-      `[env] NODE_ENV must be one of ${allowed.join(', ')}, got: "${raw}"`,
-    );
+    throw new Error(`[env] NODE_ENV must be one of ${allowed.join(', ')}, got: "${raw}"`);
   }
   return raw as Config['NODE_ENV'];
 }

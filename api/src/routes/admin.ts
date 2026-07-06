@@ -43,7 +43,11 @@ router.use(adminAuth);
 // ---------------------------------------------------------------------------
 
 const CreateUserSchema = z.object({
-  name: z.string().min(1, 'Name cannot be empty').max(100, 'Name cannot exceed 100 characters').trim(),
+  name: z
+    .string()
+    .min(1, 'Name cannot be empty')
+    .max(100, 'Name cannot exceed 100 characters')
+    .trim(),
   requestsPerHour: z.number().int().min(1).max(10_000).optional(),
 });
 
