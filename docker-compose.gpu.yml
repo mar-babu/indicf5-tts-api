@@ -1,0 +1,23 @@
+version: "3.9"
+
+# GPU override — run alongside docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up
+#
+# This file only overrides the inference service. All other services
+# (mongo, redis, api) inherit from docker-compose.yml unchanged.
+
+services:
+  inference:
+    environment:
+      # Make all GPUs visible inside the container
+      NVIDIA_VISIBLE_DEVICES: all
+      # Expose CUDA compute + utility libraries (required by PyTorch + nvidia-smi)
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

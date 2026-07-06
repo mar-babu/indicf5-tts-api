@@ -1,0 +1,71 @@
+version: "3.9"
+
+networks:
+  tts-network:
+    driver: bridge
+
+volumes:
+  mongo_data:
+
+services:
+  # ---------------------------------------------------------------------------
+  # MongoDB — persistent job and user store
+  # ---------------------------------------------------------------------------
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    networks:
+      - tts-network
+    volumes:
+      - mongo_data:/data/db
+    # Not port-mapped to host — internal access only via mongo:27017
+
+  # ---------------------------------------------------------------------------
+  # Redis — BullMQ queue + sliding-window rate limit state
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    networks:
+      - tts-network
+    # Not port-mapped to host — internal access only via redis:6379
+
+  # ---------------------------------------------------------------------------
+  # Python FastAPI inference sidecar — GPU-bound, single worker, internal only
+  # ---------------------------------------------------------------------------
+  inference:
+    build:
+      context: ./inference
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    networks:
+      - tts-network
+    depends_on:
+      - redis
+    env_file:
+      - .env
+    # NOT port-mapped to host — only the api service calls http://inference:8001
+    # Exposing this externally would bypass all auth and rate limiting.
+
+  # ---------------------------------------------------------------------------
+  # Node.js Express API — public entry point
+  # ---------------------------------------------------------------------------
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    networks:
+      - tts-network
+    depends_on:
+      - mongo
+      - redis
+      - inference
+    env_file:
+      - .env
+    ports:
+      - "3000:3000"
+    volumes:
+      # Shared storage volume so BullMQ worker (in api process) can write audio
+      # files and the api can stream them back to the client
+      - ./storage:/app/storage
