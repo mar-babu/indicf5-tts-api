@@ -17,7 +17,7 @@ from __future__ import annotations
 import logging
 import threading
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 import numpy as np
 
@@ -30,7 +30,7 @@ logger = logging.getLogger("inference")
 # Singleton state — module-level, protected by _model_lock
 # ---------------------------------------------------------------------------
 
-_model: object | None = None
+_model: Optional[object] = None
 _model_lock: threading.Lock = threading.Lock()
 
 

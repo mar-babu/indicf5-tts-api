@@ -16,6 +16,7 @@ import base64
 import logging
 import tempfile
 from pathlib import Path
+from typing import Optional
 
 from fastapi import APIRouter, Response
 
@@ -50,7 +51,7 @@ async def synthesize_endpoint(request: SynthRequest) -> Response:
 
     ref_audio_path: str = config.default_ref_audio
     ref_text: str = request.ref_text or config.default_ref_text
-    temp_file_path: Path | None = None
+    temp_file_path: Optional[Path] = None
 
     try:
         # If the caller provided a custom reference audio, decode it to a temp file

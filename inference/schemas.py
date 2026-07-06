@@ -5,8 +5,10 @@ All API request/response shapes are defined here — never use raw dict in
 route handlers. The SynthRequest validator enforces Bengali character presence
 as a belt-and-suspenders check (the Node.js API validates too, per CLAUDE.md).
 """
+from __future__ import annotations
 
 from pydantic import BaseModel, Field, field_validator
+from typing import Optional
 
 from config import config
 
@@ -24,14 +26,14 @@ class SynthRequest(BaseModel):
         max_length=config.max_text_length,
         description="Bengali input text to synthesise. Must contain at least one Bengali character.",
     )
-    ref_audio_b64: str | None = Field(
+    ref_audio_b64: Optional[str] = Field(
         None,
         description=(
             "Base64-encoded custom reference WAV file. "
             "When omitted the server uses the default Bengali reference voice."
         ),
     )
-    ref_text: str | None = Field(
+    ref_text: Optional[str] = Field(
         None,
         description=(
             "Verbatim transcript of the reference audio used for voice alignment. "
