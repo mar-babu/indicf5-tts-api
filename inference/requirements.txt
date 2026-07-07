@@ -24,7 +24,8 @@ httpx>=0.27.0
 
 # Transformers — AutoModel.from_pretrained loads IndicF5 with trust_remote_code
 # Pinned to < 5.0.0 because v5.x introduces a meta device context that crashes Vocos
-transformers>=4.39.0,<5.0.0
+accelerate==1.14.0
+transformers==4.40.0
 
 # IndicF5 — install from ai4bharat GitHub (official installation method)
 # The repo's setup.py declares package name as "f5-tts"

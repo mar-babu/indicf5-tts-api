@@ -9,8 +9,9 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir --default-timeout=1000 torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
-    && pip install --no-cache-dir --default-timeout=1000 -r requirements.txt
+RUN pip install --no-cache-dir --default-timeout=1000 torch==2.2.2 torchaudio==2.2.2 --index-url https://download.pytorch.org/whl/cpu \
+    && pip install --no-cache-dir --default-timeout=1000 -r requirements.txt \
+    && pip install --no-cache-dir transformers==4.40.0
 
 COPY . .
 

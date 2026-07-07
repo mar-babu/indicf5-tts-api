@@ -78,18 +78,14 @@ def _instantiate_model(cache_dir: str) -> object:
     the official ai4bharat/IndicF5 HuggingFace documentation.
     """
     from transformers import AutoModel  # type: ignore[import-untyped]
-    import transformers.utils.import_utils as import_utils
-
-    # Monkey-patch accelerate detection to prevent transformers from using
-    # meta tensors. ai4bharat/IndicF5's custom __init__ has hardcoded logic
-    # that crashes when init_empty_weights() is active.
-    import_utils.is_accelerate_available = lambda *args, **kwargs: False
 
     logger.info("Loading IndicF5 model from 'ai4bharat/IndicF5' ...")
     model: object = AutoModel.from_pretrained(
         "ai4bharat/IndicF5",
         trust_remote_code=True,
         cache_dir=cache_dir,
+        device_map=None,
+        low_cpu_mem_usage=False,
     )
     return model
 

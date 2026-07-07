@@ -4,6 +4,7 @@ networks:
 
 volumes:
   mongo_data:
+  model_cache:
 
 services:
   # ---------------------------------------------------------------------------
@@ -42,6 +43,8 @@ services:
       - redis
     env_file:
       - .env
+    volumes:
+      - model_cache:/app/model_cache
     # NOT port-mapped to host — only the api service calls http://inference:8001
     # Exposing this externally would bypass all auth and rate limiting.
 
