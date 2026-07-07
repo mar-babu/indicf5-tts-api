@@ -1,0 +1,27 @@
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Dependency directories
+node_modules/
+__pycache__/
+*.pyc
+
+# Local runtime directories and test artifacts
+storage/
+model_cache/
+model_cache_temp/
+output*.wav
+
+# Scratch scripts
+test_load.py
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db

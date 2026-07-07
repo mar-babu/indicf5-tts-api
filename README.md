@@ -135,17 +135,21 @@ git clone https://github.com/mar-babu/indicf5-tts-api.git
 cd indicf5-tts-api
 
 # 2. Environment
+# Copy the template to create your local .env file.
+# NEVER commit your .env file to version control, as it contains secrets!
 cp .env.example .env
 # Edit .env — change ADMIN_SECRET at minimum
 
 # 3. Start all services
 docker compose up --build
-# First run downloads IndicF5 model (~2–3 GB) — takes a few minutes
+# First run downloads the IndicF5 model (~4.6 GB).
+# This is cached persistently in a Docker volume (`model_cache`),
+# so it will never download again even if you rebuild the image!
 # You will see: "✅ IndicF5 model loaded" when ready
 
-# 4. Verify
-curl http://localhost:3000/api/v1/health
-# → {"status":"ok","services":{"mongo":"ok","redis":"ok"}}
+# 4. Verify End-to-End
+# Run the automated Python test script to generate a voice clip:
+python3 test_tts_api.py
 ```
 
 ### Performance Note (GPU vs CPU)
