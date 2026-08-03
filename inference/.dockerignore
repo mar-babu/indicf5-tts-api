@@ -1,0 +1,31 @@
+# Byte-compiled files
+__pycache__/
+*.pyc
+*.pyo
+
+# Virtual environments
+.venv/
+venv/
+
+# Model weights (downloaded at runtime, not baked into image)
+model_cache/
+
+# Secrets
+.env
+
+# Tests (not needed at runtime)
+tests/
+
+# Documentation
+CLAUDE.md
+
+# Dev-only dependencies
+requirements-dev.txt
+
+# Type checker / linter caches
+.mypy_cache/
+.pytest_cache/
+
+# OS noise
+.DS_Store
+Thumbs.db

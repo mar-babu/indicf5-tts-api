@@ -1,0 +1,21 @@
+# Build artifacts
+node_modules
+dist
+
+# Secrets
+.env
+
+# Test output
+coverage
+
+# Test source files
+*.test.ts
+*.integration.test.ts
+
+# Documentation (not needed in image)
+CLAUDE.md
+
+# Editor & OS noise
+.vscode
+.idea
+.DS_Store
